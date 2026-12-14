@@ -17,6 +17,9 @@ const MAX_LIMIT = 1000
 const MAX_OFFSET = 1000000
 const MAX_TARGETS = 10
 const MAX_SOURCES = 10000
+// Measured on known competitor sets: shared / linking^0.2 keeps big real
+// competitors in front of small sites from link networks (see README).
+const SIMILARITY_EXPONENT = 0.2
 const SORTS = {
     harmonic: 'd.hc_pos ASC NULLS LAST, d.id ASC',
     pagerank: 'd.pr_pos ASC NULLS LAST, d.id ASC',
@@ -160,18 +163,23 @@ LIMIT ${limit} OFFSET ${offset}`
 
 
     // Co-citation: domains that are linked from the same sources as the given
-    // domain. score = shared / sqrt( linking domains of candidate * of target ),
-    // so big portals linked from everywhere do not swamp the list. Sources with
-    // more than `maxSourceOutDegree` outgoing links (directories, link farms)
-    // are left out, they link to everything and say nothing about similarity.
+    // domain. score = shared / ( linking domains of the candidate ^ 0.2 ): the
+    // overlap counts most, a mild size penalty keeps pages linked from almost
+    // everywhere from winning by size alone. Sources with more than
+    // `maxSourceOutDegree` outgoing links (directories, link farms) are left out,
+    // and so are candidates with more than `maxCandidateLinkingDomains` linking
+    // domains (global platforms such as social networks and search engines).
     // At most `maxSources` sources are used, the highest ranked first.
-    static async similarDomains( { connection, domain, minShared, maxSourceOutDegree, maxSources, tld, limit } ) {
+    static async similarDomains( { connection, domain, minShared, maxSourceOutDegree, maxCandidateLinkingDomains, maxSources, tld, limit } ) {
         CcGraphQuery.#assertConnection( { connection } )
         if( !Number.isInteger( minShared ) || minShared < 1 ) {
             throw new Error( 'CC-QUERY-005: minShared must be an integer >= 1' )
         }
         if( !Number.isInteger( maxSourceOutDegree ) || maxSourceOutDegree < 1 ) {
             throw new Error( 'CC-QUERY-006: maxSourceOutDegree must be an integer >= 1' )
+        }
+        if( !Number.isInteger( maxCandidateLinkingDomains ) || maxCandidateLinkingDomains < 1 ) {
+            throw new Error( 'CC-QUERY-008: maxCandidateLinkingDomains must be an integer >= 1' )
         }
         if( !Number.isInteger( maxSources ) || maxSources < 1 || maxSources > MAX_SOURCES ) {
             throw new Error( `CC-QUERY-007: maxSources must be an integer 1..${MAX_SOURCES}` )
@@ -196,7 +204,6 @@ LIMIT ${maxSources}`
             .map( ( row ) => Number( row.id ) )
             .sort( ( a, b ) => a - b )
         const sourcesTotal = Number( sourceRows[ 0 ].total )
-        const targetIn = Math.max( target.record.linkingDomains, 1 )
         // links is sorted by from_id: an IN list of source ids reads only their blocks.
         const sql = `WITH co AS (
     SELECT to_id AS id, count( * ) AS shared
@@ -206,9 +213,9 @@ LIMIT ${maxSources}`
     HAVING count( * ) >= ${minShared}
 )
 SELECT ${DOMAIN_COLUMNS}, co.shared,
-    co.shared / sqrt( greatest( d.in_degree, 1 )::DOUBLE * ${targetIn} ) AS score
+    co.shared / pow( greatest( d.in_degree, 1 )::DOUBLE, ${SIMILARITY_EXPONENT} ) AS score
 FROM co JOIN domains d ON d.id = co.id
-WHERE true ${tldClause}
+WHERE d.in_degree <= ${maxCandidateLinkingDomains} ${tldClause}
 ORDER BY score DESC, co.shared DESC, d.id ASC
 LIMIT ${limit}`
         const { rows } = await CcGraphQuery.#read( { connection, sql, values: [] } )

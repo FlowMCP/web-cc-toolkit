@@ -3,7 +3,7 @@
 [![Node](https://img.shields.io/badge/node-%3E%3D22-brightgreen)](https://nodejs.org)
 [![License](https://img.shields.io/badge/license-MIT-blue)](./LICENSE)
 
-**Version:** 0.1.0
+**Version:** 0.2.0
 
 FlowMCP add-on for the **Common Crawl web graph** at domain level: who links to
 whom on the web, for about 146 million domains and 1.7 billion links, with
@@ -93,7 +93,7 @@ await CcGraphQuery.domainInfo( { connection, domain: 'https://www.example.com/pa
 await CcGraphQuery.backlinks( { connection, domain: 'example.com', tld: 'de', sortBy: 'harmonic', limit: 50, offset: 0 } )
 await CcGraphQuery.outlinks( { connection, domain: 'example.com', sortBy: 'name', limit: 50, offset: 0 } )
 await CcGraphQuery.sharedBacklinks( { connection, domains: [ 'a.com', 'b.com' ], excludeDomain: 'me.com', minShared: 2, limit: 50, offset: 0 } )
-await CcGraphQuery.similarDomains( { connection, domain: 'example.com', minShared: 2, maxSourceOutDegree: 1000, maxSources: 2000, limit: 50 } )
+await CcGraphQuery.similarDomains( { connection, domain: 'example.com', minShared: 2, maxSourceOutDegree: 300, maxCandidateLinkingDomains: 1000000, maxSources: 2000, limit: 50 } )
 await CcGraphQuery.topDomains( { connection, tld: 'de', sortBy: 'pagerank', limit: 50, offset: 0 } )
 await CcGraphQuery.searchDomains( { connection, contains: 'getraenke', tld: 'de', sortBy: 'harmonic', limit: 50, offset: 0 } )
 ```
@@ -103,13 +103,31 @@ await CcGraphQuery.searchDomains( { connection, contains: 'getraenke', tld: 'de'
 | `resolve` / `domainInfo` | one domain: hosts, ranks, number of linking and linked domains; a URL or host is reduced to the longest name in the graph |
 | `backlinks` / `outlinks` | linking / linked domains with ranks, sortable, filterable by ending, paged, with the total |
 | `sharedBacklinks` | domains linking to several given domains; `excludeDomain` gives the link gap |
-| `similarDomains` | co-citation: domains linked from the same sources, scored `shared / sqrt( in_a * in_b )` |
+| `similarDomains` | co-citation: domains linked from the same sources, scored `shared / linking^0.2` (see below) |
 | `topDomains` | highest ranked domains overall or per ending |
 | `searchDomains` | domains whose name contains a word |
 | `meta` | release, data date, counts |
 
 A domain that is not in the graph is never guessed: the answer is
 `{ found: false, tried: [...] }`.
+
+### Similar domains: how the score was chosen
+
+`similarDomains` counts the sources that link to both the given domain and a
+candidate (`shared`). Two filters remove what says nothing about similarity:
+sources with more than `maxSourceOutDegree` outgoing links (directories, link
+farms) and candidates with more than `maxCandidateLinkingDomains` linking domains
+(social networks, search engines). The score is `shared / linking^0.2`.
+
+The exponent was measured against a hand-made list of 22 competitors of German
+beverage and grocery delivery services, for flaschenpost.de, durstexpress.de and
+picnic.app. Dividing by the square root of the linking domains (cosine) put small
+sites of local link networks on top and found none of the competitors in the
+first 50; `shared / linking^0.2` with sources up to 300 outgoing links found 8
+of them for flaschenpost.de (rewe.de, picnic.app, edeka.de, amazon.de,
+bringmeister.de, …) and the Dutch grocery delivery services for picnic.app. A
+small domain with few sources (`sourcesUsed` under about 30) does better with
+`maxSourceOutDegree: 1000`.
 
 ## Health
 

@@ -125,11 +125,11 @@ await check( { name: 'shared backlinks with link gap', run: async () => {
 } } )
 
 await check( { name: 'similar domains by co-citation', run: async () => {
-    const result = await CcGraphQuery.similarDomains( { connection, domain: 'durst.de', minShared: 2, maxSourceOutDegree: 5, maxSources: 100, limit: 10 } )
+    const result = await CcGraphQuery.similarDomains( { connection, domain: 'durst.de', minShared: 2, maxSourceOutDegree: 5, maxCandidateLinkingDomains: 1000, maxSources: 100, limit: 10 } )
     assert.equal( result.sourcesUsed, 3 )
     assert.deepEqual( names( result ), [ 'flasche.de' ] )
     assert.equal( result.results[ 0 ].shared, 3 )
-    assert.equal( result.results[ 0 ].score, 0.67082 )
+    assert.equal( result.results[ 0 ].score, 2.174339 )
 } } )
 
 await check( { name: 'top domains of an ending and overall', run: async () => {

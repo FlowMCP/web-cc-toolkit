@@ -25,6 +25,7 @@ thrown: `CcHealth.check` returns a red report with a `situation` instead.
 | CC-QUERY-005 | minShared out of range |
 | CC-QUERY-006 | maxSourceOutDegree is not an integer >= 1 |
 | CC-QUERY-007 | maxSources outside 1..10000 |
+| CC-QUERY-008 | maxCandidateLinkingDomains is not an integer >= 1 |
 
 A domain that is not in the graph is not an error: the methods return
 `{ found: false, tried: [...] }` (and `missing: [...]` for lists).

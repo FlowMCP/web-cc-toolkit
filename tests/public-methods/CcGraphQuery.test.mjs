@@ -153,31 +153,33 @@ describe( 'CcGraphQuery.sharedBacklinks', () => {
 describe( 'CcGraphQuery.similarDomains', () => {
     it( 'picks capped sources by rank and scores co-citation', async () => {
         const sources = [ { id: 5, total: '3' }, { id: 0, total: '3' }, { id: 1, total: '3' } ]
-        const scored = [ Object.assign( {}, FLASCHE, { shared: '3', score: 0.6708203932 } ) ]
+        const scored = [ Object.assign( {}, FLASCHE, { shared: '3', score: 2.1743402 } ) ]
         const connection = lookupConnection( { known: [ DURST ], extraRules: [ [ /s\.out_degree <= 5/, sources ], [ /WITH co AS/, scored ] ] } )
-        const result = await CcGraphQuery.similarDomains( { connection, domain: 'durst.de', minShared: 2, maxSourceOutDegree: 5, maxSources: 100, tld: 'de', limit: 10 } )
+        const result = await CcGraphQuery.similarDomains( { connection, domain: 'durst.de', minShared: 2, maxSourceOutDegree: 5, maxCandidateLinkingDomains: 1000, maxSources: 100, tld: 'de', limit: 10 } )
         assert.equal( result.sourcesUsed, 3 )
         assert.equal( result.sourcesTotal, 3 )
-        assert.deepEqual( result.results.map( ( r ) => [ r.domain, r.shared, r.score ] ), [ [ 'flasche.de', 3, 0.67082 ] ] )
+        assert.deepEqual( result.results.map( ( r ) => [ r.domain, r.shared, r.score ] ), [ [ 'flasche.de', 3, 2.17434 ] ] )
         const sql = connection.statements.at( -1 ).sql
         assert.match( sql, /from_id IN \( 0, 1, 5 \)/ )
         assert.match( sql, /to_id <> 3/ )
-        assert.match( sql, /\* 4 \)/ )
+        assert.match( sql, /pow\( greatest\( d\.in_degree, 1 \)::DOUBLE, 0\.2 \)/ )
+        assert.match( sql, /d\.in_degree <= 1000/ )
     } )
 
     it( 'returns empty results without sources and passes a miss through', async () => {
         const connection = lookupConnection( { known: [ DURST ] } )
-        const empty = await CcGraphQuery.similarDomains( { connection, domain: 'durst.de', minShared: 1, maxSourceOutDegree: 5, maxSources: 10, limit: 10 } )
+        const empty = await CcGraphQuery.similarDomains( { connection, domain: 'durst.de', minShared: 1, maxSourceOutDegree: 5, maxCandidateLinkingDomains: 10, maxSources: 10, limit: 10 } )
         assert.equal( empty.sourcesUsed, 0 )
-        const miss = await CcGraphQuery.similarDomains( { connection, domain: 'none.de', minShared: 1, maxSourceOutDegree: 5, maxSources: 10, limit: 10 } )
+        const miss = await CcGraphQuery.similarDomains( { connection, domain: 'none.de', minShared: 1, maxSourceOutDegree: 5, maxCandidateLinkingDomains: 10, maxSources: 10, limit: 10 } )
         assert.equal( miss.found, false )
     } )
 
     it( 'validates its numbers', async () => {
         const connection = lookupConnection( { known: [] } )
-        await assert.rejects( () => CcGraphQuery.similarDomains( { connection, domain: 'x.de', minShared: 0, maxSourceOutDegree: 5, maxSources: 1, limit: 1 } ), /CC-QUERY-005/ )
-        await assert.rejects( () => CcGraphQuery.similarDomains( { connection, domain: 'x.de', minShared: 1, maxSourceOutDegree: 0, maxSources: 1, limit: 1 } ), /CC-QUERY-006/ )
-        await assert.rejects( () => CcGraphQuery.similarDomains( { connection, domain: 'x.de', minShared: 1, maxSourceOutDegree: 5, maxSources: 0, limit: 1 } ), /CC-QUERY-007/ )
+        await assert.rejects( () => CcGraphQuery.similarDomains( { connection, domain: 'x.de', minShared: 0, maxSourceOutDegree: 5, maxCandidateLinkingDomains: 1, maxSources: 1, limit: 1 } ), /CC-QUERY-005/ )
+        await assert.rejects( () => CcGraphQuery.similarDomains( { connection, domain: 'x.de', minShared: 1, maxSourceOutDegree: 0, maxCandidateLinkingDomains: 1, maxSources: 1, limit: 1 } ), /CC-QUERY-006/ )
+        await assert.rejects( () => CcGraphQuery.similarDomains( { connection, domain: 'x.de', minShared: 1, maxSourceOutDegree: 5, maxCandidateLinkingDomains: 0, maxSources: 1, limit: 1 } ), /CC-QUERY-008/ )
+        await assert.rejects( () => CcGraphQuery.similarDomains( { connection, domain: 'x.de', minShared: 1, maxSourceOutDegree: 5, maxCandidateLinkingDomains: 1, maxSources: 0, limit: 1 } ), /CC-QUERY-007/ )
     } )
 } )
 
