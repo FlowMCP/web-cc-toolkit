@@ -78,7 +78,8 @@ taskpolicy -c background nice -n 19 node scripts/build-graph.mjs
 Steps: stage vertices and ranks into a stage database → load all links → sort
 the backlinks per id range → join domains, ranks and link counts per id range →
 check that counts and degree sums add up → write `meta` → copy into place (an
-existing file is kept as `.previous`). Every step is logged and recorded; after
+existing file is kept as `.previous-<NNN>-<UTC time>`; nothing is deleted or
+overwritten, see `scripts/place-build.mjs`). Every step is logged and recorded; after
 a stop, the same command continues where it stopped. Memory stays within
 `CC_MEMORY_LIMIT` because every large join and sort runs per id range.
 

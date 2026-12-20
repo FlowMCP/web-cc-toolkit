@@ -18,14 +18,16 @@
 // The build runs in CC_WORK_DIR/<name>.duckdb.building (<name> = file name of CC_DB) and is resumable:
 // run the same command again after a stop and finished steps are skipped. When
 // all steps pass their checks, the file is copied to CC_DB (an existing CC_DB is
-// kept as CC_DB.previous, never deleted) and the build file is renamed to
-// <name>.<release>.duckdb in CC_WORK_DIR.
+// kept as CC_DB.previous-<NNN>-<UTC time>, never deleted or overwritten) and the
+// build file gets the name <name>.<release>.duckdb in CC_WORK_DIR (stops with
+// CC-PLACE-003 if that name is taken). See scripts/place-build.mjs.
 //
 // Exit codes: 0 READY, 1 error (the message starts with a CC-SCRIPT- or CC-BUILD- code).
 
-import { copyFileSync, existsSync, mkdirSync, renameSync, statSync, statfsSync } from 'node:fs'
+import { constants, copyFileSync, existsSync, mkdirSync, statSync, statfsSync } from 'node:fs'
 import { basename, dirname, join } from 'node:path'
 import { CcGraphConverter } from '../src/graph/CcGraphConverter.mjs'
+import { moveExclusive, placeBuild } from './place-build.mjs'
 
 
 const SPACE_MARGIN_BYTES = 5 * 1024 * 1024 * 1024
@@ -126,13 +128,10 @@ const main = async () => {
         throw new Error( `CC-SCRIPT-005: ${incoming} exists (an earlier copy stopped), move it away first` )
     }
     log( { text: `COPY ${Math.round( size / 1e9 )} GB to ${incoming}` } )
-    copyFileSync( building, incoming )
-    if( existsSync( target ) ) {
-        renameSync( target, `${target}.previous` )
-        log( { text: `MOVED previous DB to ${target}.previous` } )
-    }
-    renameSync( incoming, target )
-    renameSync( building, join( workDir, `${baseName}.${release}.duckdb` ) )
+    copyFileSync( building, incoming, constants.COPYFILE_EXCL )
+    const { kept } = placeBuild( { building: incoming, target } )
+    if( kept !== null ) { log( { text: `KEPT previous DB at ${kept}` } ) }
+    moveExclusive( { from: building, to: join( workDir, `${baseName}.${release}.duckdb` ) } )
     log( { text: `READY ${target}` } )
 }
 
